@@ -10,6 +10,9 @@ import type { AirportDto } from "../types/dto";
 import Spinner from "../components/ui/Spinner";
 import Pagination from "../components/ui/Pagination";
 import SearchInput from "../components/ui/SearchInput";
+import PhotoModal from "../components/photos/PhotoModal";
+import { useToast } from "../hooks/useToast";
+import { getErrorMessage } from "../lib/errors";
 
 const emptyForm = {
   iataCode: "",
@@ -30,11 +33,17 @@ export default function AirportsPage() {
   const [editing, setEditing] = useState<AirportDto | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [form, setForm] = useState(emptyForm);
+  const [photoTarget, setPhotoTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const queryClient = useQueryClient();
+  const toast = useToast();
 
   const { data, isLoading } = useQuery({
     queryKey: ["airports", page, search],
-    queryFn: () => getAirports({ PageNumber: page, PageSize: 10, SearchTerm: search }),
+    queryFn: () =>
+      getAirports({ PageNumber: page, PageSize: 10, SearchTerm: search }),
   });
 
   const saveMutation = useMutation({
@@ -45,7 +54,9 @@ export default function AirportsPage() {
       setModal(false);
       setEditing(null);
       setForm(emptyForm);
+      toast.success(editing ? "Airport updated." : "Airport created.");
     },
+    onError: (err: unknown) => toast.error(getErrorMessage(err)),
   });
 
   const deleteMutation = useMutation({
@@ -53,7 +64,9 @@ export default function AirportsPage() {
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["airports"] });
       setDeleteId(null);
+      toast.success("Airport deleted.");
     },
+    onError: (err: unknown) => toast.error(getErrorMessage(err)),
   });
 
   function openEdit(a: AirportDto) {
@@ -133,6 +146,17 @@ export default function AirportsPage() {
                     <td className="table-td">
                       <div className="flex gap-3">
                         <button
+                          onClick={() =>
+                            setPhotoTarget({
+                              id: a.id,
+                              name: a.name ?? a.iataCode ?? "",
+                            })
+                          }
+                          className="text-xs text-purple-600 hover:underline"
+                        >
+                          Photos
+                        </button>
+                        <button
                           onClick={() => openEdit(a)}
                           className="text-xs text-navy-600 hover:underline"
                         >
@@ -159,6 +183,15 @@ export default function AirportsPage() {
         )}
       </div>
 
+      {photoTarget && (
+        <PhotoModal
+          id={photoTarget.id}
+          name={photoTarget.name}
+          type="airport"
+          onClose={() => setPhotoTarget(null)}
+        />
+      )}
+
       {modal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
           <div className="card w-full max-w-md p-6">
@@ -177,12 +210,21 @@ export default function AirportsPage() {
                 { key: "longitude", label: "Longitude" },
                 { key: "timeZone", label: "Timezone" },
               ].map(({ key, label }) => (
-                <div key={key} className={key === "name" || key === "timeZone" ? "col-span-2" : ""}>
+                <div
+                  key={key}
+                  className={
+                    key === "name" || key === "timeZone" ? "col-span-2" : ""
+                  }
+                >
                   <label className="mb-1 block text-sm font-medium text-gray-700">
                     {label}
                   </label>
                   <input
-                    type={key === "latitude" || key === "longitude" ? "number" : "text"}
+                    type={
+                      key === "latitude" || key === "longitude"
+                        ? "number"
+                        : "text"
+                    }
                     value={form[key as keyof typeof emptyForm]}
                     onChange={(e) =>
                       setForm((prev) => ({
@@ -224,7 +266,10 @@ export default function AirportsPage() {
               This action cannot be undone.
             </p>
             <div className="mt-5 flex justify-end gap-3">
-              <button onClick={() => setDeleteId(null)} className="btn-secondary">
+              <button
+                onClick={() => setDeleteId(null)}
+                className="btn-secondary"
+              >
                 Cancel
               </button>
               <button

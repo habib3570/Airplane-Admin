@@ -4,8 +4,11 @@ import {
   getUsers,
   setUserActive,
   deleteUser,
-  createAgent,
 } from "../api/users.api";
+import {
+  adminCreateUser,
+  adminChangeUserRole,
+} from "../api/adminUsers.api";
 import Badge from "../components/ui/Badge";
 import Spinner from "../components/ui/Spinner";
 import Pagination from "../components/ui/Pagination";
@@ -23,18 +26,33 @@ const roleVariant: Record<UserRole, BadgeVariant> = {
   Passenger: "gray",
 };
 
-const emptyAgent = {
+const emptyUserForm = {
   firstName: "",
   lastName: "",
   email: "",
+  password: "",
   phoneNumber: "",
+  role: "Passenger" as "Passenger" | "Agent" | "Admin",
+  dateOfBirth: "",
+  nationality: "",
 };
 
 export default function UsersPage() {
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
-  const [agentModal, setAgentModal] = useState(false);
-  const [agentForm, setAgentForm] = useState(emptyAgent);
+
+  const [createModal, setCreateModal] = useState(false);
+  const [userForm, setUserForm] = useState(emptyUserForm);
+
+  const [roleTarget, setRoleTarget] = useState<{
+    id: string;
+    email: string;
+    currentRole: string;
+  } | null>(null);
+  const [newRole, setNewRole] = useState<"Passenger" | "Agent" | "Admin">(
+    "Passenger"
+  );
+
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -65,13 +83,33 @@ export default function UsersPage() {
     onError: (err: unknown) => toast.error(getErrorMessage(err)),
   });
 
-  const agentMutation = useMutation({
-    mutationFn: () => createAgent(agentForm),
+  const createUserMutation = useMutation({
+    mutationFn: () =>
+      adminCreateUser({
+        firstName: userForm.firstName,
+        lastName: userForm.lastName,
+        email: userForm.email,
+        password: userForm.password,
+        phoneNumber: userForm.phoneNumber || undefined,
+        role: userForm.role,
+        dateOfBirth: userForm.dateOfBirth,
+        nationality: userForm.nationality || undefined,
+      }),
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ["users"] });
-      setAgentModal(false);
-      setAgentForm(emptyAgent);
-      toast.success("Agent created successfully.");
+      setCreateModal(false);
+      setUserForm(emptyUserForm);
+      toast.success("User created successfully.");
+    },
+    onError: (err: unknown) => toast.error(getErrorMessage(err)),
+  });
+
+  const roleMutation = useMutation({
+    mutationFn: () => adminChangeUserRole(roleTarget!.id, newRole),
+    onSuccess: () => {
+      void queryClient.invalidateQueries({ queryKey: ["users"] });
+      setRoleTarget(null);
+      toast.success("User role updated successfully.");
     },
     onError: (err: unknown) => toast.error(getErrorMessage(err)),
   });
@@ -94,8 +132,14 @@ export default function UsersPage() {
             }}
             placeholder="Search users..."
           />
-          <button onClick={() => setAgentModal(true)} className="btn-primary">
-            + Create Agent
+          <button
+            onClick={() => {
+              setUserForm(emptyUserForm);
+              setCreateModal(true);
+            }}
+            className="btn-primary"
+          >
+            + Create User
           </button>
         </div>
       </div>
@@ -146,7 +190,22 @@ export default function UsersPage() {
                       {formatDate(u.createdAt)}
                     </td>
                     <td className="table-td">
-                      <div className="flex gap-3">
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => {
+                            setRoleTarget({
+                              id: u.id,
+                              email: u.email ?? "",
+                              currentRole: u.role,
+                            });
+                            setNewRole(
+                              u.role as "Passenger" | "Agent" | "Admin"
+                            );
+                          }}
+                          className="text-xs text-amber-600 hover:underline"
+                        >
+                          Change Role
+                        </button>
                         <button
                           onClick={() =>
                             toggleMutation.mutate({
@@ -179,50 +238,196 @@ export default function UsersPage() {
         )}
       </div>
 
-      {agentModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
-          <div className="card w-full max-w-md p-6">
+      {createModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 px-4">
+          <div className="card w-full max-w-lg p-6">
             <h2 className="mb-4 text-base font-semibold text-navy-900">
-              Create Agent
+              Create User
             </h2>
-            <div className="space-y-3">
-              {[
-                { key: "firstName", label: "First Name" },
-                { key: "lastName", label: "Last Name" },
-                { key: "email", label: "Email" },
-                { key: "phoneNumber", label: "Phone Number" },
-              ].map(({ key, label }) => (
-                <div key={key}>
-                  <label className="mb-1 block text-sm font-medium text-gray-700">
-                    {label}
-                  </label>
-                  <input
-                    type="text"
-                    value={agentForm[key as keyof typeof emptyAgent]}
-                    onChange={(e) =>
-                      setAgentForm((prev) => ({
-                        ...prev,
-                        [key]: e.target.value,
-                      }))
-                    }
-                    className="input-field"
-                  />
-                </div>
-              ))}
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  First Name
+                </label>
+                <input
+                  type="text"
+                  value={userForm.firstName}
+                  onChange={(e) =>
+                    setUserForm((p) => ({ ...p, firstName: e.target.value }))
+                  }
+                  className="input-field"
+                  placeholder="John"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Last Name
+                </label>
+                <input
+                  type="text"
+                  value={userForm.lastName}
+                  onChange={(e) =>
+                    setUserForm((p) => ({ ...p, lastName: e.target.value }))
+                  }
+                  className="input-field"
+                  placeholder="Doe"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Email
+                </label>
+                <input
+                  type="email"
+                  value={userForm.email}
+                  onChange={(e) =>
+                    setUserForm((p) => ({ ...p, email: e.target.value }))
+                  }
+                  className="input-field"
+                  placeholder="user@example.com"
+                />
+              </div>
+              <div className="col-span-2">
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Password
+                </label>
+                <input
+                  type="password"
+                  value={userForm.password}
+                  onChange={(e) =>
+                    setUserForm((p) => ({ ...p, password: e.target.value }))
+                  }
+                  className="input-field"
+                  placeholder="Min 8 characters"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Phone Number
+                </label>
+                <input
+                  type="tel"
+                  value={userForm.phoneNumber}
+                  onChange={(e) =>
+                    setUserForm((p) => ({
+                      ...p,
+                      phoneNumber: e.target.value,
+                    }))
+                  }
+                  className="input-field"
+                  placeholder="+8801..."
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Role
+                </label>
+                <select
+                  value={userForm.role}
+                  onChange={(e) =>
+                    setUserForm((p) => ({
+                      ...p,
+                      role: e.target.value as "Passenger" | "Agent" | "Admin",
+                    }))
+                  }
+                  className="input-field"
+                >
+                  <option value="Passenger">Passenger</option>
+                  <option value="Agent">Agent</option>
+                  <option value="Admin">Admin</option>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Date of Birth
+                </label>
+                <input
+                  type="date"
+                  value={userForm.dateOfBirth}
+                  onChange={(e) =>
+                    setUserForm((p) => ({
+                      ...p,
+                      dateOfBirth: e.target.value,
+                    }))
+                  }
+                  className="input-field"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-sm font-medium text-gray-700">
+                  Nationality
+                </label>
+                <input
+                  type="text"
+                  value={userForm.nationality}
+                  onChange={(e) =>
+                    setUserForm((p) => ({
+                      ...p,
+                      nationality: e.target.value,
+                    }))
+                  }
+                  className="input-field"
+                  placeholder="Bangladeshi"
+                />
+              </div>
             </div>
             <div className="mt-5 flex justify-end gap-3">
               <button
-                onClick={() => setAgentModal(false)}
+                onClick={() => setCreateModal(false)}
                 className="btn-secondary"
               >
                 Cancel
               </button>
               <button
-                onClick={() => agentMutation.mutate()}
-                disabled={agentMutation.isPending}
+                onClick={() => createUserMutation.mutate()}
+                disabled={createUserMutation.isPending}
                 className="btn-primary"
               >
-                {agentMutation.isPending ? "Creating..." : "Create Agent"}
+                {createUserMutation.isPending ? "Creating..." : "Create User"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {roleTarget && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
+          <div className="card w-full max-w-sm p-6">
+            <h2 className="mb-1 text-base font-semibold text-navy-900">
+              Change Role
+            </h2>
+            <p className="mb-4 text-xs text-gray-400">{roleTarget.email}</p>
+            <div>
+              <label className="mb-1 block text-sm font-medium text-gray-700">
+                New Role
+              </label>
+              <select
+                value={newRole}
+                onChange={(e) =>
+                  setNewRole(
+                    e.target.value as "Passenger" | "Agent" | "Admin"
+                  )
+                }
+                className="input-field"
+              >
+                <option value="Passenger">Passenger</option>
+                <option value="Agent">Agent</option>
+                <option value="Admin">Admin</option>
+              </select>
+            </div>
+            <div className="mt-5 flex justify-end gap-3">
+              <button
+                onClick={() => setRoleTarget(null)}
+                className="btn-secondary"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={() => roleMutation.mutate()}
+                disabled={roleMutation.isPending}
+                className="btn-primary"
+              >
+                {roleMutation.isPending ? "Saving..." : "Save Role"}
               </button>
             </div>
           </div>

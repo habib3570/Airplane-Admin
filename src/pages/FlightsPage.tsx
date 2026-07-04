@@ -14,6 +14,7 @@ import { useToast } from "../hooks/useToast";
 import { getErrorMessage } from "../lib/errors";
 import type { FlightStatus } from "../types/enums";
 import type { UpdateFlightStatusRequest } from "../types/dto";
+import PhotoModal from "../components/photos/PhotoModal";
 
 type BadgeVariant = "green" | "red" | "amber" | "gray" | "blue" | "navy";
 
@@ -45,6 +46,10 @@ export default function FlightsPage() {
   } | null>(null);
   const [newStatus, setNewStatus] = useState<FlightStatus>("Scheduled");
   const [delayReason, setDelayReason] = useState("");
+  const [photoTarget, setPhotoTarget] = useState<{
+    id: string;
+    name: string;
+  } | null>(null);
   const queryClient = useQueryClient();
   const toast = useToast();
 
@@ -158,6 +163,17 @@ export default function FlightsPage() {
                     <td className="table-td">
                       <div className="flex gap-3">
                         <button
+                          onClick={() =>
+                            setPhotoTarget({
+                              id: f.id,
+                              name: f.flightNumber ?? f.id,
+                            })
+                          }
+                          className="text-xs text-purple-600 hover:underline"
+                        >
+                          Photos
+                        </button>
+                        <button
                           onClick={() => openStatusModal(f.id, f.status)}
                           className="text-xs text-navy-600 hover:underline"
                         >
@@ -183,6 +199,15 @@ export default function FlightsPage() {
           </div>
         )}
       </div>
+
+      {photoTarget && (
+        <PhotoModal
+          id={photoTarget.id}
+          name={photoTarget.name}
+          type="flight"
+          onClose={() => setPhotoTarget(null)}
+        />
+      )}
 
       {deleteId && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40">
